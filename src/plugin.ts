@@ -62,25 +62,6 @@ const caCustomFields = {
     description: "Cost sharing or matching requirement for the opportunity",
   },
 
-  // --- cross-source shared (unprefixed; defined identically in the PA plugin)
-  // Open-ended labels whose meaning is equivalent across state sources, so the
-  // key is shared rather than `pa*`/`ca*`-prefixed. Candidates to upstream into
-  // the commongrants.org custom-field catalog.
-  fundingSource: {
-    fieldType: "string",
-    description:
-      'Where the funding originates (e.g. "State", "Federal", "Federal and State", "Other")',
-  },
-  fundingInstrument: {
-    fieldType: "string",
-    description: 'The funding instrument type (e.g. "Grant", "Loan")',
-  },
-  lastSyncedAt: {
-    fieldType: "string",
-    value: z.string().datetime(),
-    description: "ISO 8601 datetime when this record was last ingested from its source system",
-  },
-
   // --- CA-specific -----------------------------------------------------
   caPortalId: {
     fieldType: "string",
@@ -107,6 +88,15 @@ const caCustomFields = {
   caGeography: {
     fieldType: "string",
     description: "Geographic scope or restrictions for the opportunity",
+  },
+  caFundingSource: {
+    fieldType: "string",
+    description:
+      'Where the funding originates (e.g. "State", "Federal", "Federal and State", "Other")',
+  },
+  caFundingInstrument: {
+    fieldType: "string",
+    description: 'The funding instrument type (e.g. "Grant", "Loan")',
   },
   caFundingSourceNotes: {
     fieldType: "string",
@@ -196,7 +186,7 @@ const toCommon: ToCommon<CaTransform> = source => {
     Object.entries(source).map(([k, v]) => [k, v === null ? "" : v])
   ) as CaGrant;
   normalized.PortalID = String(source.PortalID);
-  const result = caGrantToOpportunity(normalized, new Date().toISOString());
+  const result = caGrantToOpportunity(normalized);
   result.customFields = {
     ...result.customFields,
     caSourceRecord: { name: "caSourceRecord", fieldType: "object", value: structuredClone(source) },
@@ -216,19 +206,16 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function mapSource(raw: CaSource, timestamp: string) {
+function mapSource(raw: CaSource) {
   const normalized = Object.fromEntries(
     Object.entries(raw).map(([k, v]) => [k, v === null ? "" : v])
   ) as CaGrant;
   normalized.PortalID = String(raw.PortalID);
-  return CaOpportunitySchema.parse(caGrantToOpportunity(normalized, timestamp));
+  return CaOpportunitySchema.parse(caGrantToOpportunity(normalized));
 }
 function semantic(value: CaOpportunity) {
   const copy = structuredClone(value);
-  if (copy.customFields) {
-    delete (copy.customFields as Record<string, unknown>).caSourceRecord;
-    delete (copy.customFields as Record<string, unknown>).lastSyncedAt;
-  }
+  if (copy.customFields) delete (copy.customFields as Record<string, unknown>).caSourceRecord;
   return copy;
 }
 // These source columns also have a native CommonGrants view. A single edited
@@ -328,7 +315,6 @@ function copyNative(opp: CaOpportunity, rebuilt: CaOpportunity, column: Mirrored
 
 const fromCommon: FromCommon<CaTransform> = common => {
   const raw = common.customFields?.caSourceRecord?.value;
-  const timestamp = String(common.customFields?.lastSyncedAt?.value ?? new Date().toISOString());
   const canonical = caOpportunityToGrant(common as unknown as CaOpportunityInput);
   let result: CaSource = canonical;
   let baseline: CaOpportunity | undefined;
@@ -338,7 +324,7 @@ const fromCommon: FromCommon<CaTransform> = common => {
     rawChanged: boolean;
   }[] = [];
   if (raw) {
-    baseline = mapSource(raw, timestamp);
+    baseline = mapSource(raw);
     if (stable(semantic(baseline)) === stable(semantic(common)))
       return { result: structuredClone(raw), errors: [] };
     const before = caOpportunityToGrant(baseline as unknown as CaOpportunityInput);
@@ -365,7 +351,7 @@ const fromCommon: FromCommon<CaTransform> = common => {
     throw new TransformError("CommonGrants cannot be represented as a California source record", {
       path: "source",
     });
-  const rebuilt = mapSource(parsed.data, timestamp);
+  const rebuilt = mapSource(parsed.data);
   const expected = semantic(common),
     actual = semantic(rebuilt);
   for (const { pair, nativeChanged, rawChanged } of reconcile) {
@@ -388,6 +374,24 @@ const fromCommon: FromCommon<CaTransform> = common => {
   }
   return { result: parsed.data, errors: [] };
 };
+
+/**
+ * The SDK contract is that `toCommon` / `fromCommon` report failures in
+ * `errors` rather than throwing. The transforms above signal unrepresentable
+ * input with `TransformError`; this wrapper converts those into the returned
+ * `{ result, errors }` shape (with the same empty `result` the SDK's
+ * `buildTransforms` uses) and rethrows anything unexpected.
+ */
+function returnErrors<I, O>(fn: (input: I) => { result: O; errors: TransformError[] }) {
+  return (input: I): { result: O; errors: TransformError[] } => {
+    try {
+      return fn(input);
+    } catch (error) {
+      if (error instanceof TransformError) return { result: {} as O, errors: [error] };
+      throw error;
+    }
+  };
+}
 
 /**
  * The California CommonGrants plugin. SDK v0.9 `definePlugin()` owns the schema
@@ -418,8 +422,8 @@ export const CaPlugin = definePlugin({
     Opportunity: {
       customFields: caCustomFields,
       sourceSchema: CaGrantSchema,
-      toCommon,
-      fromCommon,
+      toCommon: returnErrors(toCommon),
+      fromCommon: returnErrors(fromCommon),
     },
   },
 } as const);

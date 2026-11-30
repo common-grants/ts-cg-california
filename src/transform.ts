@@ -399,11 +399,8 @@ export function parseCaContact(raw: string | null): {
  * result serializes directly to JSON; the CG date schemas accept string input
  * and normalize to `Date` internally. Validation against the extended schema
  * is performed by the plugin's `toCommon` wrapper (see `./plugin`).
- *
- * `syncedAt` is the ISO timestamp of the current ETL run, stored in the
- * `caLastSyncedAt` custom field.
  */
-export function caGrantToOpportunity(ca: CaGrant, syncedAt: string): CaOpportunityInput {
+export function caGrantToOpportunity(ca: CaGrant): CaOpportunityInput {
   const status = normalizeStatus(ca.Status);
 
   // Funding: parse the EstAmounts range + the EstAvailFunds total.
@@ -464,7 +461,7 @@ export function caGrantToOpportunity(ca: CaGrant, syncedAt: string): CaOpportuni
     if (v !== null) customFields[key] = { name: key, fieldType: "string", value: v };
   };
 
-  // Always: the source key + sync timestamp.
+  // Always: the source key.
   customFields["caPortalId"] = { name: "caPortalId", fieldType: "string", value: ca.PortalID };
 
   if (agencyName !== null) {
@@ -500,7 +497,7 @@ export function caGrantToOpportunity(ca: CaGrant, syncedAt: string): CaOpportuni
   }
 
   putStr("caGrantId", ca.GrantID);
-  putStr("fundingInstrument", ca.Type);
+  putStr("caFundingInstrument", ca.Type);
 
   const categories = splitList(nullIfEmpty(ca.Categories));
   if (categories.length > 0) {
@@ -514,7 +511,7 @@ export function caGrantToOpportunity(ca: CaGrant, syncedAt: string): CaOpportuni
 
   putStr("caApplicantTypeNotes", ca.ApplicantTypeNotes);
   putStr("caGeography", ca.Geography);
-  putStr("fundingSource", ca.FundingSource);
+  putStr("caFundingSource", ca.FundingSource);
   putStr("caFundingSourceNotes", ca.FundingSourceNotes);
   putStr("caFundingMethod", ca.FundingMethod);
   putStr("caFundingMethodNotes", ca.FundingMethodNotes);
@@ -542,12 +539,6 @@ export function caGrantToOpportunity(ca: CaGrant, syncedAt: string): CaOpportuni
   if (subscribeUrl !== null) putStr("caSubscribeUrl", subscribeUrl);
   const eventsUrl = nullIfNotUrl(nullIfEmpty(ca.GrantEventsURL));
   if (eventsUrl !== null) putStr("caGrantEventsUrl", eventsUrl);
-
-  customFields["lastSyncedAt"] = {
-    name: "lastSyncedAt",
-    fieldType: "string",
-    value: syncedAt,
-  };
 
   // Source URL: CA's GrantURL is usually absolute but occasionally free-form.
   const source = nullIfNotUrl(nullIfEmpty(ca.GrantURL));
@@ -686,7 +677,7 @@ export function caOpportunityToGrant(opp: CaOpportunityInput): CaGrant {
     ChangeNotes: cfString(opp, "caChangeNotes"),
     AgencyDept: typeof agency?.name === "string" ? agency.name : "",
     Title: opp.title,
-    Type: cfString(opp, "fundingInstrument"),
+    Type: cfString(opp, "caFundingInstrument"),
     LOI: typeof loi === "boolean" ? (loi ? "Yes" : "No") : "",
     Categories: cfList(opp, "caCategories"),
     CategorySuggestion: cfString(opp, "caCategorySuggestion"),
@@ -695,7 +686,7 @@ export function caOpportunityToGrant(opp: CaOpportunityInput): CaGrant {
     ApplicantType: applicantTypesToCaString(opp.acceptedApplicantTypes),
     ApplicantTypeNotes: cfString(opp, "caApplicantTypeNotes"),
     Geography: cfString(opp, "caGeography"),
-    FundingSource: cfString(opp, "fundingSource"),
+    FundingSource: cfString(opp, "caFundingSource"),
     FundingSourceNotes: cfString(opp, "caFundingSourceNotes"),
     MatchingFunds: matchingFunds,
     MatchingFundsNotes: typeof costSharing?.details === "string" ? costSharing.details : "",

@@ -79,7 +79,9 @@ describe("editable CommonGrants mirrors", () => {
     const cg = round({ EstAmounts: "Between $50 and $75" });
     cg.funding!.minAwardAmount = { amount: "55.00", currency: "USD" };
     cg.customFields!.caEstAmountsRaw!.value = "Up to $500";
-    expect(() => from(cg)).toThrow(/lossless/);
+    const { errors } = CaPlugin.schemas.Opportunity.fromCommon(cg);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toMatch(/lossless/);
   });
   it("round-trips native award date and period details", () => {
     const cg = round({ AwardPeriod: "Six months", ExpAwardDate: "October 2027" });
@@ -118,7 +120,7 @@ describe("cost sharing bounds", () => {
     const out = CaPlugin.schemas.Opportunity.toCommon({ ...rows[0], MatchingFunds: "10%" });
     const common = out.result!;
     common.customFields!.costSharing!.value.percentage = 150;
-    expect(() => CaPlugin.schemas.Opportunity.fromCommon(common)).toThrow();
+    expect(CaPlugin.schemas.Opportunity.fromCommon(common).errors.length).toBeGreaterThan(0);
   });
 });
 
@@ -138,5 +140,19 @@ describe("native open and close date edits", () => {
     const common = CaPlugin.schemas.Opportunity.commonSchema.parse(wire);
     const back = CaPlugin.schemas.Opportunity.fromCommon(common);
     expect(back.result.OpenDate).toBe("2026-11-20 23:00:00");
+  });
+});
+
+describe("deterministic forward conversion", () => {
+  it("converts the same record to identical output on repeated calls", () => {
+    const a = CaPlugin.schemas.Opportunity.toCommon(rows[0]);
+    const b = CaPlugin.schemas.Opportunity.toCommon(rows[0]);
+    expect(a.errors).toEqual([]);
+    expect(b.result).toEqual(a.result);
+    expect(a.result.customFields?.caFundingSource?.value).toBe("State");
+    expect(a.result.customFields?.caFundingInstrument?.value).toBe("Grant");
+    expect(a.result.customFields).not.toHaveProperty("lastSyncedAt");
+    expect(a.result.customFields).not.toHaveProperty("fundingSource");
+    expect(a.result.customFields).not.toHaveProperty("fundingInstrument");
   });
 });

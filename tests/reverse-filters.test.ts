@@ -32,18 +32,16 @@ it("source-less supported record remains semantically equivalent", () => {
 it("unrepresentable id edit produces typed redacted error", () => {
   const cg = fresh();
   cg.id = "00000000-0000-4000-8000-000000000000";
-  try {
-    CaPlugin.schemas.Opportunity.fromCommon(cg);
-    throw Error("expected failure");
-  } catch (e) {
-    expect(e).toBeInstanceOf(TransformError);
-    expect((e as TransformError).path).toBe("id");
-    expect((e as TransformError).sourceValue).toBeUndefined();
-  }
+  const { errors } = CaPlugin.schemas.Opportunity.fromCommon(cg);
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toBeInstanceOf(TransformError);
+  expect((errors[0] as TransformError).path).toBe("id");
+  expect((errors[0] as TransformError).sourceValue).toBeUndefined();
 });
 it("unrepresentable extra top-level field is rejected rather than lost", () => {
   const cg = { ...fresh(), extraTopLevel: "do not discard" };
-  expect(() => CaPlugin.schemas.Opportunity.fromCommon(cg)).toThrow(TransformError);
+  const { errors } = CaPlugin.schemas.Opportunity.fromCommon(cg);
+  expect(errors[0]).toBeInstanceOf(TransformError);
 });
 it("registered filters reject wrong operator before network", async () => {
   const fetch = vi.fn();
@@ -82,13 +80,10 @@ it("registered array filters are placed in the customFilters request bucket", as
   });
 });
 it("source validation failures use typed field-path errors", () => {
-  try {
-    CaPlugin.schemas.Opportunity.toCommon({ ...rows[0], PortalID: "" });
-    throw Error("expected failure");
-  } catch (e) {
-    expect(e).toBeInstanceOf(TransformError);
-    expect((e as TransformError).path).toBe("PortalID");
-  }
+  const { errors } = CaPlugin.schemas.Opportunity.toCommon({ ...rows[0], PortalID: "" });
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toBeInstanceOf(TransformError);
+  expect((errors[0] as TransformError).path).toBe("PortalID");
 });
 it("unknown raw source field remains intact across title edit", () => {
   const raw = { ...rows[0], Future: { x: [null, 3] } };
@@ -101,5 +96,6 @@ it("source-less missing identity is rejected explicitly", () => {
   const cg = fresh();
   delete cg.customFields!.caSourceRecord;
   delete cg.customFields!.caPortalId;
-  expect(() => CaPlugin.schemas.Opportunity.fromCommon(cg)).toThrow(TransformError);
+  const { errors } = CaPlugin.schemas.Opportunity.fromCommon(cg);
+  expect(errors[0]).toBeInstanceOf(TransformError);
 });

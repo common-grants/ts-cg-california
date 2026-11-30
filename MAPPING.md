@@ -10,11 +10,11 @@ Inherited pure mapping from src/transform.ts:
 - OpenDate/ApplicationDeadline -> post/close date events. AwardPeriod and ExpAwardDate -> other dates.
 - ApplicantType -> acceptedApplicantTypes; AgencyDept -> agency; AgencyURL -> additionalInfo.
 - MatchingFunds/MatchingFundsNotes -> costSharing; ContactInfo -> contactInfo (fixtures remove it).
-- FundingSource/Type -> fundingSource/fundingInstrument; categories and remaining CA-specific metadata -> ca-prefixed fields.
+- FundingSource/Type -> caFundingSource/caFundingInstrument; categories and remaining CA-specific metadata -> ca-prefixed fields.
 
 Values not naturally represented without loss: Purpose separate from Description, HTML, original list delimiters/casing, money/date/status formatting, null vs empty, malformed URLs, noncanonical LOI, N/A notes, unknown future columns and \_id. caSourceRecord preserves the complete sanitized source object, while standard fields remain useful to CG consumers. The raw preservation field is CA-specific, not a proposed universal catalog field.
 
-Review shared fundingSource/fundingInstrument/lastSyncedAt against current catalog before proposing duplicates. The extracted plugin now declares agency, categories and applicantType stringArray filters on opportunities.search, supporting in/notIn through SDK validation and request classification. The sponsor wording requires declaration, not deployment of a search server. Existing source behavior/server support and exact naming should be checked by QA before catalog submission.
+caFundingSource and caFundingInstrument are California-namespaced because no matching key exists in the custom field catalog yet; they are candidates to propose for the catalog later. Forward conversion is deterministic: the same source record always produces the same CommonGrants output (no ingest timestamp is added). The plugin declares agency, categories and applicantType stringArray filters on opportunities.search, supporting in/notIn through SDK validation and request classification. It declares the filters only; it does not include a search server.
 
 No runtime API, SQL storage, Cloudflare, deployment or credentials were extracted. Reverse conversion supports representable edits/source-less records and rejects unrepresentable changes with typed field-path errors. Maintenance documentation and weekly conversion/column check are supplied; no ongoing maintenance commitment is made.
 
@@ -33,4 +33,4 @@ pairs; a description that cannot be represented without change is rejected.
 
 ## Estimated award count distinction
 
-The extracted mapper retains California EstAwards verbatim in caEstAwards and caSourceRecord rather than guessing a native estimatedAwardCount from free text (for example ranges or uncertainty). The original proposal suggested native count mapping; the accepted TypeScript extraction retains the upstream behavior. Native estimatedAwardCount is currently left null, even for simple counts. This is an explicit mapping gap for sponsor review, not lost source data. No claim of full native count support is made.
+The extracted mapper retains California EstAwards verbatim in caEstAwards and caSourceRecord rather than guessing a native estimatedAwardCount from free text (for example ranges or uncertainty). The original proposal suggested native count mapping; the accepted TypeScript extraction retains the upstream behavior. Native estimatedAwardCount is currently left null, even for simple counts. This is an explicit mapping gap, not lost source data. No claim of full native count support is made.
