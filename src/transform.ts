@@ -1,5 +1,3 @@
-// Derived from agilesix/cg-api-ca. Copyright (c) 2026 Agile Six Applications, Inc.
-// MIT licensed upstream material; see LICENSE.upstream-MIT and NOTICE.md.
 import { v5 as uuidv5 } from "uuid";
 import type { CaGrant } from "./caSource.js";
 import type { CaOpportunityInput } from "./plugin.js";

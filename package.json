@@ -1,15 +1,32 @@
 {
   "name": "@common-grants/cg-california",
+  "description": "A CommonGrants adapter library for the California Grants Portal (data.ca.gov)",
   "version": "0.1.0",
   "type": "module",
-  "private": true,
+  "license": "CC0-1.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/common-grants/ts-cg-california.git"
+  },
+  "homepage": "https://github.com/common-grants/ts-cg-california#readme",
+  "bugs": {
+    "url": "https://github.com/common-grants/ts-cg-california/issues"
+  },
+  "keywords": [
+    "common-grants",
+    "california",
+    "grants",
+    "plugin",
+    "typescript",
+    "opportunities"
+  ],
   "engines": {
     "node": ">=22"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "LICENSE.upstream-MIT",
-    "NOTICE.md",
     "README.md",
     "MAPPING.md",
     "fixtures/public-sanitized.json",
@@ -31,7 +48,11 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "checks": "npm run lint && npm run format:check && npm run typecheck",
+    "test:package": "node scripts/package-smoke.mjs",
+    "ci:code": "npm run checks && npm run build && npm test && npm run privacy && npm run test:package",
+    "ci": "npm run ci:code && npm audit"
   },
   "peerDependencies": {
     "@common-grants/sdk": "^0.9.1",
