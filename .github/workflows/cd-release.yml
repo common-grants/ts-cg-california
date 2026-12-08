@@ -105,6 +105,9 @@ jobs:
   # GitHub reports the calling workflow's filename in the OIDC token.
   publish:
     needs: verify
+    # !cancelled() stops GitHub's transitive skip propagation from skipping
+    # `publish` when `release-please` is skipped on a manual workflow_dispatch.
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: npm

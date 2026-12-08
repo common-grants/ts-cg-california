@@ -42,6 +42,9 @@ jobs:
 
   report:
     needs: audit
+    # GitHub Actions drops `outputs` from failed jobs, so `report` cannot read
+    # a step outcome from `audit`. Keep `issues: write` isolated here and phrase
+    # the tracking issue body for any scheduled audit-workflow failure.
     if: >-
       failure() && (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
@@ -68,5 +71,5 @@ jobs:
             gh label create audit-sweep --force --color 0366d6 \
               --description "Tracking issue for the scheduled dependency audit sweep"
             gh issue create --title "Scheduled dependency audit is failing" --label audit-sweep \
-              --body "The scheduled \`npm audit\` sweep found advisories against deps on \`main\`. See the run log for details: $RUN_URL"
+              --body "The scheduled \`npm audit\` workflow failed on \`main\`. See the run log for details: $RUN_URL"
           fi
