@@ -42,9 +42,9 @@ jobs:
 
   report:
     needs: audit
-    # GitHub Actions drops `outputs` from failed jobs, so `report` cannot read
-    # a step outcome from `audit`. Keep `issues: write` isolated here and phrase
-    # the tracking issue body for any scheduled audit-workflow failure.
+    # `report` runs on any `audit` job failure (checkout, setup, or advisories),
+    # so the tracking issue says only that the workflow failed and `issues: write`
+    # stays isolated to this job.
     if: >-
       failure() && (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
