@@ -1,6 +1,6 @@
 # California CommonGrants plugin
 
-TypeScript adapter for the California Grants Portal, extracted from `agilesix/cg-api-ca` for CommonGrants issue #1369.
+TypeScript adapter for the California Grants Portal, extracted from [agilesix/cg-api-ca](https://github.com/agilesix/cg-api-ca) for the CommonGrants plugin bounty in [HHS/simpler-grants-protocol#1369](https://github.com/HHS/simpler-grants-protocol/issues/1369).
 
 Node >=22. Tested on Node 24.22.3; SDK 0.9.1; Zod 4 (the old source used Zod 3 and SDK 0.5).
 
