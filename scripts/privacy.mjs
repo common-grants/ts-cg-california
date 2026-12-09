@@ -40,12 +40,12 @@ const rootFiles = new Set([
   "package.json",
   "package-lock.json",
   "LICENSE",
-  "LICENSE.upstream-MIT",
-  "NOTICE.md",
   "README.md",
   "MAPPING.md",
-  "UPSTREAM-PROVENANCE.json",
+  "CHANGELOG.md",
   "tsconfig.json",
+  "release-please-config.json",
+  ".release-please-manifest.json",
 ]);
 export function reviewTree(root, { packed = false } = {}) {
   root = realpathSync(root);

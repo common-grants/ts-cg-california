@@ -4,8 +4,8 @@ TypeScript adapter for the California Grants Portal, extracted from `agilesix/cg
 
 Node >=22. Tested on Node 24.22.3; SDK 0.9.1; Zod 4 (the old source used Zod 3 and SDK 0.5).
 
-Local use: `npm ci --ignore-scripts`, `npm run build`, `npm test`, `npm run example`, `npm run drift`, `node scripts/package-smoke.mjs`.
-A future registry installation would use `npm install @common-grants/cg-california @common-grants/sdk zod`; that name/version is provisional and NOT asserted to exist.
+Local use: `npm ci --ignore-scripts`, `npm run build`, `npm test`, `npm run example`, `npm run drift`, `npm run test:package`.
+Install: `npm install @common-grants/cg-california @common-grants/sdk zod`.
 
 Import `{CaPlugin, CaGrantSchema}` from the built package. Parse a sanitized CKAN record using CaGrantSchema, then call `CaPlugin.schemas.Opportunity.toCommon(record)`. Check `errors`, then call `fromCommon(result)` and check its `errors`. Both transforms follow the SDK `{ result, errors }` contract: failures are returned as `TransformError` entries in `errors` (with an empty `result`) rather than thrown. The bundled account-free example converts eight real sanitized records and prints a redacted conversion summary.
 
@@ -13,9 +13,9 @@ Fidelity contract: exact source -> CG -> source for sanitized JSON source record
 
 Privacy: only use public or anonymized records. Fixtures clear ContactInfo and redact email/phone patterns throughout string values. This is not a general PII detector; users must review free text and new columns before saving records. Raw preservation retains every input field, so never pass private records without sanitization. Weekly drift checks do not persist or log record bodies, credentials, or error payloads.
 
-Weekly workflow runs a 20-row read-only source sample with column/schema/conversion checks. It checks both conversion directions and exact fidelity, and fails on drift. It runs every Monday at 08:23 UTC and can be started manually with `workflow_dispatch`. The `check` job runs with read-only `contents` permission and does not persist checkout credentials. If it fails, a separate `report` job, the only job granted `issues: write`, opens one deduplicated bot issue without raw data. No npm publish, deployment, or other remote-write workflow is included.
+Weekly drift workflow runs a 20-row read-only source sample with column/schema/conversion checks. It checks both conversion directions and exact fidelity, and fails on drift. It runs every Monday at 08:23 UTC and can be started manually with `workflow_dispatch`. Its `check` job runs with read-only `contents` permission and does not persist checkout credentials; if it fails, a separate `report` job with `issues: write` opens one deduplicated bot issue without raw data. Separate workflows handle PR CI (`ci.yml`), dependency audits (`audit.yml`), and npm releases via Release Please and OIDC trusted publishing (`cd-release.yml`).
 
-See [MAPPING.md](MAPPING.md) for the full mapping and [NOTICE.md](NOTICE.md) for upstream attribution. The CommonGrants maintainers handle publication.
+See [MAPPING.md](MAPPING.md) for the full mapping.
 
 Custom filters: agency, categories and applicantType are declared as stringArray route filters (in/notIn), with SDK runtime validation and request classification tested. They describe CommonGrants API searches; this package does not invent a CKAN-to-CG HTTP server or translate every operator into native CKAN query syntax. Consumers need a server implementing these semantics.
 

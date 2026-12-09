@@ -1,0 +1,75 @@
+name: Dependency Audit
+
+# Runs `npm audit` in two situations:
+#   1. PRs that change dependencies — so a PR can't introduce a known advisory.
+#   2. A daily scheduled sweep on main — so advisories published against deps
+#      already on main are caught within a day (as a tracking issue) instead of
+#      redding every open PR the moment a GHSA drops.
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/audit.yml
+  schedule:
+    # Daily at 15:00 UTC (8am PDT / 7am PST)
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Serialize scheduled/manual sweeps together so list-then-file can't race
+# itself, while scoping PR runs per PR so they cannot evict a queued sweep.
+concurrency:
+  group: audit-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: npm audit
+
+  report:
+    needs: audit
+    # `report` runs on any `audit` job failure (checkout, setup, or advisories),
+    # so the tracking issue says only that the workflow failed and `issues: write`
+    # stays isolated to this job.
+    if: >-
+      failure() && (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open tracking issue on scheduled failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Look up the tracking issue by label over REST rather than
+          # `gh issue list`, which routes through GitHub's issue search index
+          # for --search and --label alike. Two runs close together can both
+          # miss a just-filed issue there and open a duplicate. REST reads
+          # through, and returns PRs alongside issues, hence the filter.
+          EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=audit-sweep" \
+            --jq '[.[] | select(.pull_request == null)] | .[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Still failing: $RUN_URL"
+          else
+            gh label create audit-sweep --force --color 0366d6 \
+              --description "Tracking issue for the scheduled dependency audit sweep"
+            gh issue create --title "Scheduled dependency audit is failing" --label audit-sweep \
+              --body "The scheduled \`npm audit\` workflow failed on \`main\`. See the run log for details: $RUN_URL"
+          fi

@@ -1,0 +1,136 @@
+name: "CD - Release"
+
+on:
+  push:
+    branches:
+      - main
+  # Manual republish of an existing release tag. npm trusted publishing checks
+  # the filename of the top-level workflow that ran `npm publish`, so manual
+  # retries must run from this file too.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (e.g., v0.1.0)"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  # Release-please analyzes conventional commit messages since the last release
+  # and either creates or updates a release PR with:
+  #   - A version bump in package.json
+  #   - An updated CHANGELOG.md
+  #
+  # When that release PR is merged, release-please creates a git tag and
+  # GitHub Release, and the verify + publish jobs below publish that tag to npm.
+  release-please:
+    # Only a push can cut a release. A manual dispatch skips this job, so it
+    # never gets write access, and publishes the tag it was given.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Verify and pack in a read-only job without `id-token: write` or the `npm`
+  # environment so repo code and dev/smoke dependencies never execute with OIDC
+  # publishing credentials.
+  verify:
+    needs: release-please
+    # !cancelled() lets this job run when release-please was skipped on a
+    # manual dispatch. On a push, release-please must also have succeeded.
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (needs.release-please.result == 'success' &&
+      needs.release-please.outputs.release_created == 'true'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
+    steps:
+      # A manual dispatch can pass any string; accept only stable semver tags
+      # before checkout so prerelease tags can't land on npm's `latest` dist-tag.
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag must look like 'vX.Y.Z'. Got: $RELEASE_TAG"
+            exit 1
+          fi
+
+      # refs/tags/ pins the checkout to the tag namespace; a same-named branch
+      # cannot be substituted.
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # Lint, types, build, tests, privacy check, and the package smoke test
+      # must pass before publishing. `npm audit` is left to the daily sweep
+      # (audit.yml) so a newly published advisory can't block a release.
+      - run: npm run ci:code
+
+      - name: Pack verified tarball
+        run: |
+          mkdir -p dist-pack
+          npm pack --pack-destination dist-pack
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: dist-pack/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Publishing lives in this workflow, not a reusable one: npm's trusted
+  # publisher is bound to this workflow file plus the `npm` environment, and
+  # GitHub reports the calling workflow's filename in the OIDC token.
+  publish:
+    needs: verify
+    # !cancelled() stops GitHub's transitive skip propagation from skipping
+    # `publish` when `release-please` is skipped on a manual workflow_dispatch.
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@common-grants/cg-california
+    permissions:
+      id-token: write # OIDC token for npm trusted publishing
+    steps:
+      # Node 24 bundles npm 11 (>= 11.5.1), which handles OIDC trusted
+      # publishing natively. No repository checkout or lifecycle scripts run here.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: dist-pack
+
+      - name: Publish
+        run: |
+          set -- dist-pack/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::Expected exactly one tarball in dist-pack/"
+            exit 1
+          fi
+          npm publish "$1" --provenance --access public

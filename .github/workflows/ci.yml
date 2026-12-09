@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  # Lint the PR title to ensure it follows conventional commit messages
+  # release-please relies on conventional commit messages to determine the version bump
+  lint-pr-title:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # Audit is intentionally not part of this job: new advisories against
+      # deps already on main would red every open PR. Dep-changing PRs are
+      # audited by audit.yml (path-scoped); everything else is covered by its
+      # daily scheduled sweep. `npm run ci` locally still includes the audit.
+      - run: npm run ci:code

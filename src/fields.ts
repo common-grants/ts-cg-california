@@ -1,5 +1,3 @@
-// Derived from agilesix/cg-api-ca. Copyright (c) 2026 Agile Six Applications, Inc.
-// MIT licensed upstream material; see LICENSE.upstream-MIT and NOTICE.md.
 import { z } from "zod";
 
 /**
