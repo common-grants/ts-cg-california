@@ -1,7 +1,7 @@
 {
   "name": "@common-grants/cg-california",
   "description": "A CommonGrants adapter library for the California Grants Portal (data.ca.gov)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "license": "CC0-1.0",
   "repository": {
