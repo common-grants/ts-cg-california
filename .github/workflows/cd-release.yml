@@ -128,7 +128,7 @@ jobs:
 
       - name: Publish
         run: |
-          set -- dist-pack/*.tgz
+          set -- ./dist-pack/*.tgz
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
             echo "::error::Expected exactly one tarball in dist-pack/"
             exit 1
